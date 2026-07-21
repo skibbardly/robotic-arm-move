@@ -1,0 +1,19 @@
+# Install inside the existing `lerobot` conda environment:
+#   pip install -r requirements.txt
+#
+# LeRobot itself (>=0.6.0, which provides lerobot-record / lerobot-rollout /
+# lerobot-train / lerobot-teleoperate) is assumed to already be installed in
+# the conda env from C:\Users\deepg\lerobot. If not:
+#   pip install "lerobot[dataset]>=0.6.0"
+
+openai>=2.40,<3          # GA Realtime API (client.realtime.connect)
+sounddevice>=0.4.6       # microphone capture + speaker playback (PCM16)
+opencv-python>=4.8       # camera preview / snapshot / diagnostic
+numpy>=1.24
+PyYAML>=6.0
+
+# Development / testing
+pytest>=8.0
+ruff>=0.4
+mypy>=1.10
+types-PyYAML
