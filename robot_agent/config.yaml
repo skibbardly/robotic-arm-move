@@ -1,0 +1,64 @@
+# robot_agent configuration
+#
+# All hardware-facing settings live here.  OPENAI_API_KEY is intentionally NOT
+# in this file: it must be provided via the environment only.
+
+robot:
+  type: so101_follower
+  port: COM6
+  id: my_follower_arm
+
+teleop:
+  type: so101_leader
+  port: COM5
+  id: my_leader_arm
+
+# Primary camera profile.  Every preview, snapshot, diagnostic, recording
+# command, and policy rollout uses this exact profile.  There is NO silent
+# fallback: if the camera cannot deliver this profile, the app raises an error.
+camera:
+  name: front
+  index: 1
+  width: 1920
+  height: 1080
+  fps: 30
+  fourcc: MJPG
+  backend: DSHOW        # cv2.CAP_DSHOW on Windows
+  color_mode: RGB       # must match dataset collection / training / rollout
+
+# Optional high-FPS profile that the camera diagnostic can also test.
+camera_alt:
+  name: front
+  index: 1
+  width: 1280
+  height: 720
+  fps: 60
+  fourcc: MJPG
+  backend: DSHOW
+  color_mode: RGB
+
+# Dataset recording defaults used by the command generator.
+dataset:
+  repo_id_prefix: YOUR_HF_USERNAME    # change to your Hugging Face username
+  fps: 30
+  episode_time_s: 60
+  reset_time_s: 15
+  test_num_episodes: 5
+  full_num_episodes: 50
+  streaming_encoding: true
+  encoder_threads: 4
+  task: "Pick up the red cube and place it in the blue bin"
+
+# OpenAI Realtime voice settings.  The API key comes from the environment
+# variable OPENAI_API_KEY only.
+realtime:
+  model: gpt-realtime-2
+  voice: marin            # natural AI-generated voice (marin or cedar)
+  sample_rate_hz: 24000
+  transcription_model: gpt-4o-mini-transcribe
+
+paths:
+  lerobot_dir: C:\Users\deepg\lerobot
+  motions_file: so101_motions.json
+  poses_file: so101_poses.json
+  snapshot_dir: snapshots

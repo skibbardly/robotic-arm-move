@@ -1,0 +1,32 @@
+# Skill registry.
+#
+# The AI assistant may only execute skills defined in this file.  It can never
+# invent new skills or send raw servo targets.
+#
+# Skill types:
+#   policy       - launches `lerobot-rollout` with the given pretrained policy.
+#   saved_motion - replays a recorded joint-space motion from a JSON file.
+#   saved_pose   - moves to a single named pose from a JSON file.
+#
+# IMPORTANT: the `camera` block of every policy skill must match EXACTLY the
+# camera profile used during dataset collection (config.yaml -> camera).
+# The app refuses to launch a rollout if the profiles differ.
+
+skills:
+  pick_place_red_cube:
+    type: policy
+    policy_path: YOUR_HF_USERNAME/act_pick_place_1080p
+    task: Pick up the red cube and place it in the blue bin
+    duration_seconds: 30
+    camera:
+      name: front
+      index: 1
+      width: 1920
+      height: 1080
+      fps: 30
+      fourcc: MJPG
+
+  wave:
+    type: saved_motion
+    file: so101_motions.json
+    motion_name: wave
