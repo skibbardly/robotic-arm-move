@@ -128,8 +128,8 @@ def make_assistant(fail_on: str | None = None) -> tuple[RealtimeVoiceAssistant, 
     cv2 = FakeCv2(
         FakeVideoCapture(
             actual={
-                CAP_PROP_FRAME_WIDTH: 1920,
-                CAP_PROP_FRAME_HEIGHT: 1080,
+                CAP_PROP_FRAME_WIDTH: 640,
+                CAP_PROP_FRAME_HEIGHT: 480,
                 CAP_PROP_FPS: 30,
                 CAP_PROP_FOURCC: fourcc_to_int("MJPG"),
             }

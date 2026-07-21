@@ -4,7 +4,7 @@ Usage (from an Anaconda Prompt inside the `lerobot` conda environment):
 
     python main.py                     # start the voice assistant
     python main.py --diagnose-camera   # run the strict camera diagnostic
-    python main.py --diagnose-camera --alt-profile   # also test 1280x720@60
+    python main.py --diagnose-camera --alt-profile   # also test camera_alt (if set)
     python main.py --print-commands    # print recording/train/rollout commands
     python main.py --text-only         # typed chat only (no mic/speaker)
 
@@ -99,7 +99,7 @@ def run_camera_diagnostic(config: dict[str, Any], test_alt: bool) -> int:
         for message in alt_result.messages:
             print(f"  {message}")
         if not alt_result.ok:
-            print("  (The high-FPS profile is optional; the primary profile is what matters.)")
+            print("  (The alternate profile is optional; the primary profile is what matters.)")
     return exit_code
 
 
@@ -112,15 +112,16 @@ def print_commands(config: dict[str, Any]) -> None:
     policy_repo = f"{prefix}/act_pick_place_{camera_profile.height}p"
 
     print("All commands below are generated for review only - nothing is executed.\n")
-    print("--- 1080p30 teleoperation check ---")
+    profile_label = f"{camera_profile.height}p{camera_profile.fps}"
+    print(f"--- {profile_label} teleoperation check ---")
     print(build_teleoperate_command(robot_cfg, teleop_cfg, camera_profile))
     print("\n--- 5 test episodes ---")
     print(build_test_record_command(robot_cfg, teleop_cfg, camera_profile, dataset_cfg))
     print("\n--- 50 training episodes ---")
     print(build_full_record_command(robot_cfg, teleop_cfg, camera_profile, dataset_cfg))
     print("\n--- ACT training ---")
-    print(build_train_command(dataset_repo, policy_repo))
-    print("\n--- 1080p30 rollout ---")
+    print(build_train_command(dataset_repo, policy_repo, job_name=f"act_so101_{profile_label}"))
+    print(f"\n--- {profile_label} rollout ---")
     print(build_rollout_command(robot_cfg, camera_profile, policy_repo, dataset_cfg["task"], 30))
 
 
@@ -131,7 +132,9 @@ def main(argv: list[str] | None = None) -> int:
         "--diagnose-camera", action="store_true", help="Run the strict camera diagnostic and exit."
     )
     parser.add_argument(
-        "--alt-profile", action="store_true", help="Also test the optional 1280x720@60 profile."
+        "--alt-profile",
+        action="store_true",
+        help="Also test the optional camera_alt profile from config.yaml (if defined).",
     )
     parser.add_argument(
         "--print-commands",

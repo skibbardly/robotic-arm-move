@@ -4,7 +4,8 @@ A standalone Windows Python application that adds a persistent, natural,
 **AI-voiced** assistant on top of a Hugging Face LeRobot SO-101
 leader/follower system. It can chat, switch between manual / AI / hold modes,
 run saved poses and motions, launch and stop trained LeRobot policies, inspect
-robot and camera status, and capture high-resolution camera snapshots.
+robot and camera status, and capture camera snapshots at the exact configured
+profile (640x480 @ 30 FPS MJPG for this camera).
 
 > **Disclosure: the assistant's voice is AI-generated** (OpenAI Realtime
 > voice `marin` or `cedar`). It is not a recording of a real person, and the
@@ -21,12 +22,18 @@ the installed `lerobot` package (>= 0.6.0) and its official CLI entry points.
 | --- | --- |
 | Follower arm | `so101_follower`, port `COM6`, id `my_follower_arm` |
 | Leader arm | `so101_leader`, port `COM5`, id `my_leader_arm` |
-| Front camera | OpenCV index `1`, **1920x1080 @ 30 FPS, MJPG**, DirectShow |
-| Optional camera profile | 1280x720 @ 60 FPS, MJPG |
+| Front camera | OpenCV index `1`, **640x480 @ 30 FPS, MJPG**, DirectShow |
 
 The camera index, resolution, FPS, FOURCC, and backend are all configurable in
-`config.yaml`. The app **never silently falls back to 640x480** - if the
-camera cannot deliver the exact requested profile, it fails loudly.
+`config.yaml`. The app **never silently substitutes a different profile**: if
+the driver delivers anything other than the exact requested width, height,
+FPS, and FOURCC, it fails loudly. (The classic Windows failure of quietly
+falling back to 640x480 is only acceptable here because 640x480 *is* this
+camera's explicitly requested native profile - request anything else and a
+640x480 answer is still a hard error.) If you later swap in a higher-resolution
+camera, change `config.yaml` and the `camera` block of every policy skill in
+`skills.yaml` together, then re-record datasets: training and rollout must use
+the exact same camera profile as collection.
 
 ---
 
@@ -74,7 +81,7 @@ setx OPENAI_API_KEY "sk-your-key"
 ## 3. Camera profile testing (do this first)
 
 Run the strict camera diagnostic. It opens index 1 with `cv2.CAP_DSHOW`,
-requests MJPG 1920x1080 @ 30 FPS, prints requested vs actual
+requests MJPG 640x480 @ 30 FPS, prints requested vs actual
 width/height/FPS/FOURCC, captures 10 frames, saves a full-resolution JPG to
 `snapshots\`, and **fails clearly** if the driver rejected or silently changed
 the profile:
@@ -83,7 +90,8 @@ the profile:
 python main.py --diagnose-camera
 ```
 
-To also test the optional 1280x720 @ 60 FPS profile:
+To also test an optional second profile, uncomment and edit the `camera_alt`
+block in `config.yaml`, then run:
 
 ```bat
 python main.py --diagnose-camera --alt-profile
@@ -91,31 +99,31 @@ python main.py --diagnose-camera --alt-profile
 
 Do not record datasets until the primary profile passes.
 
-## 4. 1080p30 teleoperation command
+## 4. 480p30 teleoperation command
 
 Sanity-check leader -> follower control with the exact camera profile:
 
 ```bat
-lerobot-teleoperate --robot.type=so101_follower --robot.port=COM6 --robot.id=my_follower_arm --robot.cameras="{front: {type: opencv, index_or_path: 1, width: 1920, height: 1080, fps: 30, fourcc: MJPG}}" --teleop.type=so101_leader --teleop.port=COM5 --teleop.id=my_leader_arm --fps=30 --display_data=true
+lerobot-teleoperate --robot.type=so101_follower --robot.port=COM6 --robot.id=my_follower_arm --robot.cameras="{front: {type: opencv, index_or_path: 1, width: 640, height: 480, fps: 30, fourcc: MJPG}}" --teleop.type=so101_leader --teleop.port=COM5 --teleop.id=my_leader_arm --fps=30 --display_data=true
 ```
 
-## 5. Record 5 test episodes (1080p30)
+## 5. Record 5 test episodes (480p30)
 
 Replace `YOUR_HF_USERNAME` with your Hugging Face username (also update
 `dataset.repo_id_prefix` in `config.yaml`).
 
 ```bat
-lerobot-record --robot.type=so101_follower --robot.port=COM6 --robot.id=my_follower_arm --robot.cameras="{front: {type: opencv, index_or_path: 1, width: 1920, height: 1080, fps: 30, fourcc: MJPG}}" --teleop.type=so101_leader --teleop.port=COM5 --teleop.id=my_leader_arm --dataset.repo_id=YOUR_HF_USERNAME/so101_test_1080p30 --dataset.single_task="Pick up the red cube and place it in the blue bin" --dataset.fps=30 --dataset.num_episodes=5 --dataset.episode_time_s=60 --dataset.reset_time_s=15 --dataset.streaming_encoding=true --dataset.encoder_threads=4 --display_data=true
+lerobot-record --robot.type=so101_follower --robot.port=COM6 --robot.id=my_follower_arm --robot.cameras="{front: {type: opencv, index_or_path: 1, width: 640, height: 480, fps: 30, fourcc: MJPG}}" --teleop.type=so101_leader --teleop.port=COM5 --teleop.id=my_leader_arm --dataset.repo_id=YOUR_HF_USERNAME/so101_test_480p30 --dataset.single_task="Pick up the red cube and place it in the blue bin" --dataset.fps=30 --dataset.num_episodes=5 --dataset.episode_time_s=60 --dataset.reset_time_s=15 --dataset.streaming_encoding=true --dataset.encoder_threads=4 --display_data=true
 ```
 
 > Note: in LeRobot 0.6.0 the recording frame rate flag is spelled
 > `--dataset.fps` (verified against `lerobot-record --help`); the camera's own
 > 30 FPS is pinned separately inside `--robot.cameras`.
 
-## 6. Record 50 training episodes (1080p30)
+## 6. Record 50 training episodes (480p30)
 
 ```bat
-lerobot-record --robot.type=so101_follower --robot.port=COM6 --robot.id=my_follower_arm --robot.cameras="{front: {type: opencv, index_or_path: 1, width: 1920, height: 1080, fps: 30, fourcc: MJPG}}" --teleop.type=so101_leader --teleop.port=COM5 --teleop.id=my_leader_arm --dataset.repo_id=YOUR_HF_USERNAME/so101_pick_place_1080p30 --dataset.single_task="Pick up the red cube and place it in the blue bin" --dataset.fps=30 --dataset.num_episodes=50 --dataset.episode_time_s=60 --dataset.reset_time_s=15 --dataset.streaming_encoding=true --dataset.encoder_threads=4 --display_data=true
+lerobot-record --robot.type=so101_follower --robot.port=COM6 --robot.id=my_follower_arm --robot.cameras="{front: {type: opencv, index_or_path: 1, width: 640, height: 480, fps: 30, fourcc: MJPG}}" --teleop.type=so101_leader --teleop.port=COM5 --teleop.id=my_leader_arm --dataset.repo_id=YOUR_HF_USERNAME/so101_pick_place_480p30 --dataset.single_task="Pick up the red cube and place it in the blue bin" --dataset.fps=30 --dataset.num_episodes=50 --dataset.episode_time_s=60 --dataset.reset_time_s=15 --dataset.streaming_encoding=true --dataset.encoder_threads=4 --display_data=true
 ```
 
 Both commands can also be regenerated at any time (never executed
@@ -130,17 +138,17 @@ or by asking the assistant to "print the test record command".
 ## 7. ACT training command
 
 ```bat
-lerobot-train --dataset.repo_id=YOUR_HF_USERNAME/so101_pick_place_1080p30 --policy.type=act --policy.device=cuda --policy.push_to_hub=true --policy.repo_id=YOUR_HF_USERNAME/act_pick_place_1080p --output_dir=outputs/train/act_so101_1080p --job_name=act_so101_1080p --batch_size=8 --steps=100000 --wandb.enable=false
+lerobot-train --dataset.repo_id=YOUR_HF_USERNAME/so101_pick_place_480p30 --policy.type=act --policy.device=cuda --policy.push_to_hub=true --policy.repo_id=YOUR_HF_USERNAME/act_pick_place_480p --output_dir=outputs/train/act_so101_480p30 --job_name=act_so101_480p30 --batch_size=8 --steps=100000 --wandb.enable=false
 ```
 
 Training consumes the dataset exactly as recorded, so the policy sees the same
-camera name (`front`), 1920x1080 resolution, 30 FPS, and RGB color format used
+camera name (`front`), 640x480 resolution, 30 FPS, and RGB color format used
 during collection.
 
-## 8. 1080p30 rollout command
+## 8. 480p30 rollout command
 
 ```bat
-lerobot-rollout --strategy.type=base --robot.type=so101_follower --robot.port=COM6 --robot.id=my_follower_arm --robot.cameras="{front: {type: opencv, index_or_path: 1, width: 1920, height: 1080, fps: 30, fourcc: MJPG}}" --policy.path=YOUR_HF_USERNAME/act_pick_place_1080p --task="Pick up the red cube and place it in the blue bin" --duration=30 --fps=30 --display_data=true
+lerobot-rollout --strategy.type=base --robot.type=so101_follower --robot.port=COM6 --robot.id=my_follower_arm --robot.cameras="{front: {type: opencv, index_or_path: 1, width: 640, height: 480, fps: 30, fourcc: MJPG}}" --policy.path=YOUR_HF_USERNAME/act_pick_place_480p --task="Pick up the red cube and place it in the blue bin" --duration=30 --fps=30 --display_data=true
 ```
 
 The voice assistant launches exactly this command (as an argument list via
@@ -190,14 +198,14 @@ After training finishes, add the checkpoint to `skills.yaml`:
 skills:
   my_new_skill:
     type: policy
-    policy_path: YOUR_HF_USERNAME/act_my_new_skill_1080p   # Hub id or local dir
+    policy_path: YOUR_HF_USERNAME/act_my_new_skill_480p   # Hub id or local dir
     task: Describe the task exactly as during recording
     duration_seconds: 30
     camera:
       name: front
       index: 1
-      width: 1920
-      height: 1080
+      width: 640
+      height: 480
       fps: 30
       fourcc: MJPG
 ```
