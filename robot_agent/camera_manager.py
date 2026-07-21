@@ -33,7 +33,9 @@ BACKEND_CODES = {
     "AVFOUNDATION": 1200,
 }
 
-# Profiles we refuse to accept unless explicitly requested.
+# The classic Windows silent-fallback resolution.  Delivering it is only an
+# error when a DIFFERENT resolution was requested; explicitly requesting
+# 640x480 (e.g. for a natively-VGA camera) is perfectly fine.
 FORBIDDEN_FALLBACK = (640, 480)
 
 
@@ -64,8 +66,8 @@ class CameraProfile:
 
     name: str = "front"
     index: int = 1
-    width: int = 1920
-    height: int = 1080
+    width: int = 640
+    height: int = 480
     fps: int = 30
     fourcc: str = "MJPG"
     backend: str = "DSHOW"

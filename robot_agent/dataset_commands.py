@@ -116,7 +116,7 @@ def build_teleoperate_command(
     teleop_cfg: dict[str, Any],
     camera: CameraProfile,
 ) -> str:
-    """1080p30 teleoperation sanity-check command."""
+    """Teleoperation sanity-check command at the exact configured camera profile."""
     parts = [
         "lerobot-teleoperate",
         f"--robot.type={robot_cfg['type']}",
@@ -135,7 +135,7 @@ def build_teleoperate_command(
 def build_train_command(
     repo_id: str,
     policy_repo_id: str,
-    job_name: str = "act_so101_1080p",
+    job_name: str = "act_so101",
     batch_size: int = 8,
     steps: int = 100_000,
 ) -> str:
@@ -163,7 +163,7 @@ def build_rollout_command(
     task: str,
     duration_s: float,
 ) -> str:
-    """1080p30 rollout command (same shape as PolicyRunner uses internally)."""
+    """Rollout command at the exact configured camera profile (same shape as PolicyRunner)."""
     parts = [
         "lerobot-rollout",
         "--strategy.type=base",

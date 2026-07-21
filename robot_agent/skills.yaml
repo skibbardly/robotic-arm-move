@@ -15,14 +15,14 @@
 skills:
   pick_place_red_cube:
     type: policy
-    policy_path: YOUR_HF_USERNAME/act_pick_place_1080p
+    policy_path: YOUR_HF_USERNAME/act_pick_place_480p
     task: Pick up the red cube and place it in the blue bin
     duration_seconds: 30
     camera:
       name: front
       index: 1
-      width: 1920
-      height: 1080
+      width: 640
+      height: 480
       fps: 30
       fourcc: MJPG
 

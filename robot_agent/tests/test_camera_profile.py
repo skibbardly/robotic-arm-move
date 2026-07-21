@@ -79,13 +79,80 @@ def test_open_uses_dshow_backend_and_requests_profile() -> None:
 
 
 def test_silent_640x480_fallback_is_rejected() -> None:
-    """Never silently fall back to 640x480."""
+    """Never silently fall back to 640x480 when a larger profile was requested."""
     cv2 = FakeCv2(fallback_capture())
     manager = CameraManager(PROFILE, cv2_module=cv2)
     with pytest.raises(CameraProfileError, match="640x480"):
         manager.open()
     assert cv2.capture.released  # released even on failure
     assert not manager.is_open
+
+
+VGA_PROFILE = CameraProfile(
+    name="front",
+    index=1,
+    width=640,
+    height=480,
+    fps=30,
+    fourcc="MJPG",
+    backend="DSHOW",
+    color_mode="RGB",
+)
+
+
+def test_explicitly_requested_640x480_is_accepted() -> None:
+    """640x480 is only forbidden as a *fallback*; a natively-VGA camera whose
+    configured profile IS 640x480 must open normally."""
+    cv2 = FakeCv2(
+        FakeVideoCapture(
+            actual={
+                CAP_PROP_FRAME_WIDTH: 640,
+                CAP_PROP_FRAME_HEIGHT: 480,
+                CAP_PROP_FPS: 30,
+                CAP_PROP_FOURCC: fourcc_to_int("MJPG"),
+            }
+        )
+    )
+    manager = CameraManager(VGA_PROFILE, cv2_module=cv2)
+    manager.open()
+    assert manager.is_open
+    manager.release()
+
+
+def test_requested_640x480_still_verified_strictly() -> None:
+    """Even with a VGA profile, a driver delivering a different resolution fails."""
+    capture = FakeVideoCapture(
+        honor_requests=False,
+        actual={
+            CAP_PROP_FRAME_WIDTH: 352,
+            CAP_PROP_FRAME_HEIGHT: 288,
+            CAP_PROP_FPS: 30,
+            CAP_PROP_FOURCC: fourcc_to_int("MJPG"),
+        },
+    )
+    cv2 = FakeCv2(capture)
+    manager = CameraManager(VGA_PROFILE, cv2_module=cv2)
+    with pytest.raises(CameraProfileError, match="352x288"):
+        manager.open()
+    assert cv2.capture.released
+
+
+def test_diagnostic_passes_for_native_vga_camera(tmp_path: Path) -> None:
+    cv2 = FakeCv2(
+        FakeVideoCapture(
+            actual={
+                CAP_PROP_FRAME_WIDTH: 640,
+                CAP_PROP_FRAME_HEIGHT: 480,
+                CAP_PROP_FPS: 30,
+                CAP_PROP_FOURCC: fourcc_to_int("MJPG"),
+            }
+        )
+    )
+    manager = CameraManager(VGA_PROFILE, snapshot_dir=tmp_path, cv2_module=cv2)
+    result = manager.diagnose(min_frames=10)
+    assert result.ok
+    assert result.actual_width == 640 and result.actual_height == 480
+    assert result.snapshot_path is not None
 
 
 def test_wrong_fps_rejected() -> None:
@@ -222,3 +289,26 @@ def test_recorded_and_rollout_profiles_must_match_exactly() -> None:
 def test_unknown_camera_config_keys_rejected() -> None:
     with pytest.raises(ValueError, match="Unknown camera config keys"):
         CameraProfile.from_dict({"name": "front", "resolution": "1080p"})
+
+
+def test_shipped_config_and_skills_camera_profiles_match() -> None:
+    """The camera profile in config.yaml and every policy skill in skills.yaml
+    must agree, otherwise PolicyRunner would reject every rollout at runtime."""
+    import yaml
+
+    project_root = Path(__file__).resolve().parents[1]
+    with open(project_root / "config.yaml", encoding="utf-8") as f:
+        config = yaml.safe_load(f)
+    with open(project_root / "skills.yaml", encoding="utf-8") as f:
+        skills = yaml.safe_load(f)
+
+    recording = CameraProfile.from_dict(config["camera"])
+    for name, skill in skills["skills"].items():
+        if skill.get("type") != "policy":
+            continue
+        skill_profile = CameraProfile.from_dict(
+            {**skill["camera"], "backend": recording.backend, "color_mode": recording.color_mode}
+        )
+        assert recording.matches_for_training(skill_profile), (
+            f"skills.yaml skill {name!r} camera profile does not match config.yaml"
+        )

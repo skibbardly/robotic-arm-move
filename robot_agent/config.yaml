@@ -15,27 +15,30 @@ teleop:
 
 # Primary camera profile.  Every preview, snapshot, diagnostic, recording
 # command, and policy rollout uses this exact profile.  There is NO silent
-# fallback: if the camera cannot deliver this profile, the app raises an error.
+# profile substitution: if the camera cannot deliver exactly this profile,
+# the app raises an error.  This camera is natively 640x480.
 camera:
   name: front
   index: 1
-  width: 1920
-  height: 1080
+  width: 640
+  height: 480
   fps: 30
   fourcc: MJPG
   backend: DSHOW        # cv2.CAP_DSHOW on Windows
   color_mode: RGB       # must match dataset collection / training / rollout
 
-# Optional high-FPS profile that the camera diagnostic can also test.
-camera_alt:
-  name: front
-  index: 1
-  width: 1280
-  height: 720
-  fps: 60
-  fourcc: MJPG
-  backend: DSHOW
-  color_mode: RGB
+# Optional second profile the camera diagnostic can also test with
+# `python main.py --diagnose-camera --alt-profile`.  Uncomment and adjust only
+# if your camera actually supports another mode (verify with the diagnostic).
+# camera_alt:
+#   name: front
+#   index: 1
+#   width: 1280
+#   height: 720
+#   fps: 60
+#   fourcc: MJPG
+#   backend: DSHOW
+#   color_mode: RGB
 
 # Dataset recording defaults used by the command generator.
 dataset:

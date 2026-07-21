@@ -151,7 +151,7 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
     _tool("camera_status", "Report the configured camera profile and whether it is open."),
     _tool(
         "capture_camera_snapshot",
-        "Capture one full-resolution (1920x1080) JPG snapshot from the front camera.",
+        "Capture one JPG snapshot from the front camera at its full configured resolution.",
     ),
     _tool(
         "preview_camera",
