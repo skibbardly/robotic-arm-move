@@ -22,10 +22,12 @@ from camera_manager import (
     fourcc_to_int,
 )
 from realtime_voice import (
+    MAX_ITEM_ID_LENGTH,
     LedgerError,
     RealtimeVoiceAssistant,
     ToolCallLedger,
     ToolDispatcher,
+    make_item_id,
 )
 from robot_controller import RobotController
 from skill_registry import SkillRegistry
@@ -105,6 +107,16 @@ class FakeConnection:
     def send(self, event: dict[str, Any]) -> None:
         if self.fail_on and event.get("type") == self.fail_on:
             raise ConnectionError("simulated OpenAI API failure")
+        # Mirror the real Realtime API validation: client-generated item ids
+        # longer than 32 characters are rejected.
+        item = event.get("item")
+        if isinstance(item, dict) and item.get("id") is not None:
+            item_id = item["id"]
+            if len(item_id) > MAX_ITEM_ID_LENGTH:
+                raise ValueError(
+                    f"Invalid 'item.id': string too long. Expected maximum length "
+                    f"{MAX_ITEM_ID_LENGTH}, but received length {len(item_id)}."
+                )
         self.sent.append(event)
 
 
@@ -272,3 +284,72 @@ def test_unknown_tool_name_rejected_with_output() -> None:
     payload = json.loads(outputs[0]["item"]["output"])
     assert payload["ok"] is False
     assert "Raw joint/servo commands are not available" in payload["error"]
+
+
+# ---------------------------------------------------------------------------
+# Realtime API item id length limit (max 32 characters)
+# ---------------------------------------------------------------------------
+def test_make_item_id_never_exceeds_realtime_limit() -> None:
+    """Every client-generated item id fits the API's 32-character maximum."""
+    for prefix in ("itm", "fco", "item_fco", "a_very_long_prefix_indeed", ""):
+        for _ in range(100):
+            item_id = make_item_id(prefix) if prefix else make_item_id()
+            assert len(item_id) <= MAX_ITEM_ID_LENGTH, (prefix, item_id)
+
+
+def test_make_item_id_is_unique_and_prefixed() -> None:
+    ids = {make_item_id("fco") for _ in range(1000)}
+    assert len(ids) == 1000
+    assert all(i.startswith("fco_") for i in ids)
+
+
+def test_robot_status_output_has_valid_item_id_and_matching_call_id() -> None:
+    """robot_status yields exactly one function_call_output whose client id
+    respects the 32-character limit (no 'Invalid item.id' API error) and whose
+    call_id is the server-provided one, untouched."""
+    assistant, connection = make_assistant()
+    server_call_id = "call_robot_status_1"
+    assistant.process_tool_calls(
+        [
+            {
+                "call_id": server_call_id,
+                "name": "robot_status",
+                "arguments": "{}",
+                "item_id": "item_rs1",
+            },
+        ]
+    )
+    # The FakeConnection raises on ids > 32 chars, so reaching here already
+    # proves no Realtime API item-id error occurred.  Check invariants too:
+    outputs = [e for e in connection.sent if e["type"] == "conversation.item.create"]
+    assert len(outputs) == 1
+    item = outputs[0]["item"]
+    assert item["type"] == "function_call_output"
+    assert item["call_id"] == server_call_id  # exact server call_id echoed back
+    assert item["id"] is not None
+    assert len(item["id"]) <= MAX_ITEM_ID_LENGTH
+    payload = json.loads(item["output"])
+    assert payload["ok"] is True
+    # Turn committed: exactly one output for the call, then one response.create.
+    assert assistant.ledger.committed_call_ids == [server_call_id]
+    assert assistant.ledger.get(server_call_id).output_item_id == item["id"]
+    assert [e["type"] for e in connection.sent].count("response.create") == 1
+
+
+def test_all_client_generated_item_ids_fit_limit_across_a_multi_call_turn() -> None:
+    """Every conversation.item.create sent by the client uses an id of at most
+    32 characters (or no id at all, letting the server generate one)."""
+    assistant, connection = make_assistant()
+    assistant.process_tool_calls(
+        [
+            {"call_id": "call_a", "name": "robot_status", "arguments": "{}", "item_id": "it_a"},
+            {"call_id": "call_b", "name": "camera_status", "arguments": "{}", "item_id": "it_b"},
+            {"call_id": "call_c", "name": "list_skills", "arguments": "{}", "item_id": "it_c"},
+        ]
+    )
+    assistant.send_text("hello robot")
+    creates = [e for e in connection.sent if e["type"] == "conversation.item.create"]
+    assert creates  # sanity: the turn really produced items
+    for event in creates:
+        item_id = event["item"].get("id")
+        assert item_id is None or len(item_id) <= MAX_ITEM_ID_LENGTH, event

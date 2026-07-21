@@ -54,6 +54,24 @@ AI_VOICE_DISCLOSURE = (
 LOCAL_ESTOP_COMMANDS = {"estop", "e-stop", "emergency stop", "stop!", "!stop"}
 LOCAL_QUIT_COMMANDS = {"quit", "exit", ":q"}
 
+# The Realtime API rejects client-generated conversation item ids longer than
+# 32 characters ("Invalid 'item.id': string too long.").
+MAX_ITEM_ID_LENGTH = 32
+
+
+def make_item_id(prefix: str = "itm") -> str:
+    """Generate a client-side conversation item id of at most 32 characters.
+
+    Client-generated ids are only used where the client must know the id in
+    advance (e.g. so a failed tool turn can delete its dangling
+    ``function_call_output`` items server-side).  Everywhere else the server
+    is left to generate item ids.  Never use this for ``call_id``: the
+    server-provided ``call_id`` must be echoed back verbatim.
+    """
+    safe_prefix = prefix[:6]
+    remaining = MAX_ITEM_ID_LENGTH - len(safe_prefix) - 1
+    return f"{safe_prefix}_{uuid.uuid4().hex[:remaining]}"
+
 SYSTEM_INSTRUCTIONS = """\
 You are the voice interface for a Hugging Face LeRobot SO-101 robot arm
 workstation. Always begin the very first spoken response of a session by
@@ -783,7 +801,10 @@ class RealtimeVoiceAssistant:
                     print(f"\n[tool] {call['name']}({call['arguments']})")
                     result = self.dispatcher.dispatch(call["name"], arguments)
                     output = json.dumps(result, default=str)
-                    output_item_id = f"item_fco_{uuid.uuid4().hex[:24]}"
+                    # A client-generated id is required here (and only here):
+                    # if a later send in this turn fails, the rollback must be
+                    # able to delete this output item from server history.
+                    output_item_id = make_item_id("fco")
                     # Send the output BEFORE committing locally; if the send
                     # blows up we roll the whole turn back.
                     self._send(
